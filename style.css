@@ -111,3 +111,12 @@
 /* Apply the same raised dotted underline to both voucher formats. */
 .copy u,.diversion-copy u{border-bottom:0!important;text-decoration:underline dotted #222!important;text-underline-offset:0.25em;padding-bottom:0!important}
 .copy .amount-words,.diversion-copy .amount-words{border-bottom:0!important;text-decoration:underline dotted #222!important;text-underline-offset:0.25em;padding-bottom:0!important;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+
+.cloud-sync-card{grid-column:1/-1}
+.cloud-settings-row{display:grid;grid-template-columns:minmax(180px,1fr) minmax(180px,1fr) auto;align-items:end;gap:10px;margin:12px 0}
+.cloud-settings-row label{display:grid;gap:5px;font:500 10px 'Noto Sans Malayalam';color:#696a61}
+.cloud-settings-row input{width:100%;min-height:35px;box-sizing:border-box;border:1px solid #e2dfd7;border-radius:6px;background:#fff;padding:8px 10px;font:12px 'DM Sans',sans-serif;color:#24251f}
+.cloud-login-row{grid-template-columns:minmax(220px,1fr) repeat(3,auto)}
+.cloud-settings-row button:disabled{opacity:.5;cursor:not-allowed}
+.cloud-help{display:block;font:10px 'Noto Sans Malayalam';line-height:1.6;color:#77786f;margin-top:8px}
+@media(max-width:720px){.cloud-settings-row,.cloud-login-row{grid-template-columns:1fr}.cloud-settings-row button{justify-self:start}}
