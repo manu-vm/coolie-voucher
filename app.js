@@ -6,6 +6,15 @@ const ARCHIVE_KEY = 'idukki-receipts-monthly-v1';
 const BACKUP_KEY = 'idukki-receipts-auto-backup-v1';
 const UNDO_KEY = 'idukki-receipts-csv-delete-undo-v1';
 const DELETED_KEY = 'idukki-receipts-csv-deleted-v1';
+const CLOUD_CONFIG_KEY = 'coolie-voucher-cloud-config-v1';
+const LOCAL_DATA_EXISTED = Boolean(localStorage.getItem(STORE_KEY) || localStorage.getItem(ARCHIVE_KEY));
+let cloudClient = null;
+let cloudUser = null;
+let cloudReady = false;
+let cloudSyncTimer = null;
+let cloudLoadingUserId = '';
+let cloudWriteQueue = Promise.resolve();
+let cloudAuthSubscription = null;
 const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
 const monthlyArchive = JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{}');
 const deletedCsvEntries = JSON.parse(localStorage.getItem(DELETED_KEY) || '{}');
@@ -88,6 +97,7 @@ function saveArchiveAndBackup() {
   localStorage.setItem(ARCHIVE_KEY, JSON.stringify(monthlyArchive));
   localStorage.setItem(DELETED_KEY, JSON.stringify(deletedCsvEntries));
   localStorage.setItem(BACKUP_KEY, JSON.stringify({ version: 1, savedAt: new Date().toISOString(), saved, monthlyArchive, deletedCsvEntries }));
+  queueCloudSync();
   const backupStatus = document.querySelector('#backupStatus');
   if (backupStatus) backupStatus.textContent = `ഓട്ടോമാറ്റിക് ബാക്കപ്പ് സജ്ജമാണ് · ${new Date().toLocaleString()}`;
 }
@@ -440,3 +450,161 @@ undoCsvDeleteButton.addEventListener('click', () => {
   document.querySelector('#exportStatus').textContent = 'മായ്ച്ച ഡാറ്റ തിരിച്ചെടുത്തു.';
   if (month) downloadMonthCsv(month, false);
 });
+
+const cloudProjectUrl = document.querySelector('#cloudProjectUrl');
+const cloudPublishableKey = document.querySelector('#cloudPublishableKey');
+const cloudEmail = document.querySelector('#cloudEmail');
+const cloudSyncStatus = document.querySelector('#cloudSyncStatus');
+const cloudSignInButton = document.querySelector('#cloudSignInButton');
+const cloudSyncNowButton = document.querySelector('#cloudSyncNowButton');
+const cloudSignOutButton = document.querySelector('#cloudSignOutButton');
+function setCloudStatus(message) {
+  cloudSyncStatus.textContent = message;
+}
+function updateCloudControls() {
+  const configured = Boolean(cloudClient);
+  cloudSignInButton.disabled = !configured || Boolean(cloudUser);
+  cloudEmail.disabled = !configured || Boolean(cloudUser);
+  cloudSyncNowButton.disabled = !configured || !cloudUser || !cloudReady;
+  cloudSignOutButton.disabled = !configured || !cloudUser;
+}
+function queueCloudSync(delay = 900) {
+  if (!cloudClient || !cloudUser || !cloudReady) return;
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = setTimeout(() => {
+    syncCloudNow().then(() => {
+      if (cloudUser) setCloudStatus('ഓൺലൈൻ സിങ്ക് ചെയ്തു · ' + new Date().toLocaleTimeString());
+    }).catch(() => setCloudStatus('സിങ്ക് സാധിച്ചില്ല. ഇന്റർനെറ്റ് കണക്ഷൻ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.'));
+  }, delay);
+}
+function syncCloudNow() {
+  if (!cloudClient || !cloudUser || !cloudReady) return Promise.resolve();
+  const userId = cloudUser.id;
+  const payload = JSON.parse(JSON.stringify({ version: 1, saved, monthlyArchive, deletedCsvEntries }));
+  cloudWriteQueue = cloudWriteQueue.catch(() => {}).then(async () => {
+    if (!cloudClient || !cloudUser || cloudUser.id !== userId) return;
+    const result = await cloudClient.from('voucher_sync').upsert({
+      user_id: userId,
+      data: payload,
+      updated_at: new Date().toISOString()
+    }, { onConflict: 'user_id' });
+    if (result.error) throw result.error;
+  });
+  return cloudWriteQueue;
+}
+function applyCloudPayload(payload) {
+  const remoteSaved = payload && payload.saved && typeof payload.saved === 'object' ? payload.saved : {};
+  const remoteArchive = payload && payload.monthlyArchive && typeof payload.monthlyArchive === 'object' ? payload.monthlyArchive : {};
+  const remoteDeleted = payload && payload.deletedCsvEntries && typeof payload.deletedCsvEntries === 'object' ? payload.deletedCsvEntries : {};
+  const localSaved = LOCAL_DATA_EXISTED ? { ...saved } : {};
+  Object.keys(saved).forEach(key => delete saved[key]);
+  Object.assign(saved, remoteSaved, localSaved);
+  Object.assign(monthlyArchive, remoteArchive);
+  Object.assign(deletedCsvEntries, remoteDeleted);
+  Object.keys(deletedCsvEntries).forEach(key => {
+    if (deletedCsvEntries[key]) delete monthlyArchive[key];
+  });
+  document.querySelectorAll('[data-voucher]').forEach(group => {
+    const values = saved[group.dataset.voucher] || {};
+    group.querySelectorAll('[name]').forEach(input => {
+      input.value = values[input.name] || (input.name === 'date' ? localDate() : '');
+    });
+  });
+}
+async function handleCloudSession(session) {
+  const nextUser = session && session.user ? session.user : null;
+  if (!nextUser) {
+    cloudUser = null;
+    cloudReady = false;
+    cloudLoadingUserId = '';
+    updateCloudControls();
+    setCloudStatus(cloudClient ? 'കണക്റ്റ് ചെയ്തു. നിങ്ങളുടെ ഇമെയിൽ ഉപയോഗിച്ച് സൈൻ ഇൻ ചെയ്യുക.' : 'Supabase പ്രോജക്റ്റ് വിവരങ്ങൾ നൽകി കണക്റ്റ് ചെയ്യുക.');
+    return;
+  }
+  if (cloudReady && cloudUser && cloudUser.id === nextUser.id) return;
+  if (cloudLoadingUserId === nextUser.id) return;
+  cloudLoadingUserId = nextUser.id;
+  cloudUser = nextUser;
+  cloudReady = false;
+  updateCloudControls();
+  setCloudStatus(nextUser.email + ' · ക്ലൗഡ് ഡാറ്റ ലോഡ് ചെയ്യുന്നു…');
+  try {
+    const { data, error } = await cloudClient.from('voucher_sync').select('data').eq('user_id', nextUser.id).maybeSingle();
+    if (error) throw error;
+    if (data && data.data) applyCloudPayload(data.data);
+    else applyCloudPayload({});
+    cloudReady = true;
+    cloudLoadingUserId = '';
+    render();
+    refreshCsvRows();
+    updateCloudControls();
+    setCloudStatus(nextUser.email + ' · ഓൺലൈൻ സിങ്ക് സജ്ജമാണ്');
+    queueCloudSync(0);
+  } catch (error) {
+    cloudLoadingUserId = '';
+    cloudReady = false;
+    updateCloudControls();
+    setCloudStatus('ക്ലൗഡ് ഡാറ്റ തുറക്കാനായില്ല. Supabase ടേബിളും RLS നയങ്ങളും പരിശോധിക്കുക.');
+  }
+}
+function connectCloud(url, key) {
+  if (!window.supabase || !window.supabase.createClient) {
+    setCloudStatus('Supabase ലൈബ്രറി ലോഡ് ആയില്ല. പേജ് പുതുക്കി വീണ്ടും ശ്രമിക്കുക.');
+    return;
+  }
+  if (cloudAuthSubscription) cloudAuthSubscription.unsubscribe();
+  cloudClient = window.supabase.createClient(url, key, {
+    auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+  });
+  cloudAuthSubscription = cloudClient.auth.onAuthStateChange((event, session) => {
+    setTimeout(() => handleCloudSession(session), 0);
+  }).data.subscription;
+  updateCloudControls();
+  setCloudStatus('കണക്റ്റ് ചെയ്തു. ഇമെയിൽ വഴി സൈൻ ഇൻ ചെയ്യുക.');
+  cloudClient.auth.getSession().then(({ data, error }) => {
+    if (error) setCloudStatus('സെഷൻ പരിശോധിക്കാൻ കഴിഞ്ഞില്ല. Project URL, key എന്നിവ പരിശോധിക്കുക.');
+    else handleCloudSession(data.session);
+  });
+}
+const cloudSettings = JSON.parse(localStorage.getItem(CLOUD_CONFIG_KEY) || 'null');
+if (cloudSettings && cloudSettings.url && cloudSettings.key) {
+  cloudProjectUrl.value = cloudSettings.url;
+  cloudPublishableKey.value = cloudSettings.key;
+  connectCloud(cloudSettings.url, cloudSettings.key);
+}
+document.querySelector('#saveCloudConfigButton').addEventListener('click', () => {
+  const url = cloudProjectUrl.value.trim().replace(/\/+$/, '');
+  const key = cloudPublishableKey.value.trim();
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co$/i.test(url) || !key) {
+    setCloudStatus('Supabase Project URL-ഉം Publishable key-ഉം ശരിയായി നൽകുക.');
+    return;
+  }
+  localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify({ url, key }));
+  connectCloud(url, key);
+});
+cloudSignInButton.addEventListener('click', async () => {
+  const email = cloudEmail.value.trim();
+  if (!email) {
+    setCloudStatus('ആദ്യം നിങ്ങളുടെ ഇമെയിൽ വിലാസം നൽകുക.');
+    return;
+  }
+  cloudSignInButton.disabled = true;
+  setCloudStatus(email + ' വിലാസത്തിലേക്ക് സൈൻ-ഇൻ ലിങ്ക് അയയ്ക്കുന്നു…');
+  const { error } = await cloudClient.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: true, emailRedirectTo: window.location.origin + window.location.pathname }
+  });
+  updateCloudControls();
+  if (error) setCloudStatus('ലിങ്ക് അയയ്ക്കാൻ കഴിഞ്ഞില്ല. Supabase Auth ഇമെയിൽ ക്രമീകരണം പരിശോധിക്കുക.');
+  else setCloudStatus(email + ' വിലാസത്തിലേക്ക് ലിങ്ക് അയച്ചു. ഇമെയിൽ തുറന്ന് സൈൻ ഇൻ പൂർത്തിയാക്കുക.');
+});
+cloudSyncNowButton.addEventListener('click', () => {
+  cloudSyncNowButton.disabled = true;
+  syncCloudNow().then(() => setCloudStatus(cloudUser.email + ' · ഇപ്പോൾ സിങ്ക് ചെയ്തു')).catch(() => setCloudStatus('സിങ്ക് സാധിച്ചില്ല. വീണ്ടും ശ്രമിക്കുക.')).finally(updateCloudControls);
+});
+cloudSignOutButton.addEventListener('click', async () => {
+  if (!cloudClient) return;
+  const { error } = await cloudClient.auth.signOut();
+  if (error) setCloudStatus('സൈൻ ഔട്ട് ചെയ്യാൻ കഴിഞ്ഞില്ല.');
+});
+updateCloudControls();
