@@ -226,6 +226,81 @@ document.querySelector('#downloadBackupButton').addEventListener('click', () => 
   const backup = { version: 1, savedAt: new Date().toISOString(), saved, monthlyArchive, deletedCsvEntries };
   downloadFile(`idukki-voucher-backup-${monthNow()}.json`, JSON.stringify(backup, null, 2), 'application/json');
 });
+const importCsvInput = document.querySelector('#importCsvInput');
+document.querySelector('#importCsvButton').addEventListener('click', () => importCsvInput.click());
+function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let cell = '';
+  let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const char = text[i];
+    if (quoted) {
+      if (char === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (char === '"') quoted = false;
+      else cell += char;
+    } else if (char === '"') quoted = true;
+    else if (char === ',') { row.push(cell); cell = ''; }
+    else if (char === '\n' || char === '\r') {
+      if (char === '\r' && text[i + 1] === '\n') i++;
+      row.push(cell); rows.push(row); row = []; cell = '';
+    } else cell += char;
+  }
+  if (cell || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter(values => values.some(value => value.trim() !== ''));
+}
+function csvDate(value) {
+  const clean = value.trim().replace(/^=\s*"(.+)"$/, '$1').replace(/^['"]|['"]$/g, '');
+  let match = clean.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  if (match) return `${match[3]}-${match[2].padStart(2, '0')}-${match[1].padStart(2, '0')}`;
+  match = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  return match ? clean : '';
+}
+importCsvInput.addEventListener('change', async event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  try {
+    const rows = parseCsv((await file.text()).replace(/^\ufeff/, ''));
+    const headers = rows.shift()?.map(value => value.trim());
+    const dateIndex = headers?.indexOf('തീയതി') ?? -1;
+    const typeIndex = headers?.indexOf('Diverstion Ticket?') ?? -1;
+    const drawIndex = headers?.indexOf('ലോട്ടറി നറുക്കെടുപ്പ്') ?? -1;
+    const ticketsIndex = headers?.indexOf('ടിക്കറ്റുകൾ') ?? -1;
+    const bundlesIndex = headers?.indexOf('കെട്ടുകൾ') ?? -1;
+    const chargeIndex = headers?.indexOf('ഒരു കെട്ടിന്റെ കൂലി') ?? -1;
+    if ([dateIndex, typeIndex, drawIndex, ticketsIndex, bundlesIndex, chargeIndex].some(index => index < 0)) throw new Error('Unsupported CSV headers');
+    const importedAt = Date.now();
+    let imported = 0;
+    let lastMonth = '';
+    rows.forEach((values, index) => {
+      const date = csvDate(values[dateIndex] || '');
+      if (!date) return;
+      const voucherId = /^yes$/i.test((values[typeIndex] || '').trim()) ? 3 : 1;
+      const month = date.slice(0, 7);
+      const entry = {
+        voucherId, date,
+        draw: values[drawIndex]?.trim() || '',
+        tickets: values[ticketsIndex]?.trim() || '',
+        bundles: values[bundlesIndex]?.trim() || '',
+        bundleCharge: values[chargeIndex]?.trim() || '',
+        recordedAt: importedAt + index
+      };
+      const uniqueId = `${(importedAt + index).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+      monthlyArchive[`${month}|${voucherId}|${uniqueId}`] = entry;
+      lastMonth = month;
+      imported++;
+    });
+    if (!imported) throw new Error('No valid rows found');
+    saveArchiveAndBackup();
+    if (lastMonth) exportMonth.value = lastMonth;
+    refreshCsvRows();
+    document.querySelector('#backupStatus').textContent = `${imported} CSV വരികൾ ബാക്കപ്പിലേക്ക് ചേർത്തു.`;
+    document.querySelector('#exportStatus').textContent = 'ഇറക്കുമതി ചെയ്ത വരികൾ പഴയ ഡാറ്റ നിലനിർത്തി ചേർത്തു.';
+  } catch {
+    document.querySelector('#backupStatus').textContent = 'ഈ CSV വായിക്കാൻ കഴിഞ്ഞില്ല. ആപ്പിൽ നിന്ന് എക്സ്പോർട്ട് ചെയ്ത CSV തിരഞ്ഞെടുക്കുക.';
+  }
+  event.target.value = '';
+});
 document.querySelector('#restoreBackupInput').addEventListener('change', async event => {
   const file = event.target.files[0];
   if (!file) return;
