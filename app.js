@@ -143,6 +143,8 @@ document.querySelector('#diversionPrintButton').addEventListener('click', () => 
 document.querySelector('#updateDiversionCsvButton').addEventListener('click', () => updateCsvForVouchers([3, 4]));
 window.addEventListener('afterprint', () => {
   document.body.classList.remove('print-diversion');
+  document.body.classList.remove('print-batch');
+  document.querySelector('#batchPrintContainer').replaceChildren();
   orientationStyle.textContent = '@page{size:297mm 210mm;margin:8mm}';
 });
 const FONT_SCALE_KEY = 'idukki-receipt-font-scale';
@@ -311,6 +313,43 @@ importCsvInput.addEventListener('change', async event => {
   }
   event.target.value = '';
 });
+function escapePrintText(value) {
+  return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
+}
+function createBatchPrintCopy(entry) {
+  const isDiversion = Number(entry.voucherId) >= 3;
+  const date = escapePrintText(dateLabel(entry.date));
+  const draw = escapePrintText(entry.draw || '____________');
+  const tickets = escapePrintText(entry.tickets || '_____');
+  const bundles = escapePrintText(entry.bundles || '_____');
+  const total = (Number(entry.bundles) || 0) * (Number(entry.bundleCharge) || 0);
+  const amount = escapePrintText(total ? total.toLocaleString('en-IN') : '________');
+  const words = escapePrintText(total ? numberWords(total) : '____________________________________');
+  if (isDiversion) return `<article class="diversion-copy batch-copy"><div class="receipt-title">രസീത്</div><div class="diversion-body"><p>സംസ്ഥാന ഭാഗ്യക്കുറിയുടെ <u>${draw}</u> ലോട്ടറി-<br>-യുടെ <u>${tickets}</u> ടിക്കറ്റുകൾ അടങ്ങിയ<br><u>${bundles}</u> കെട്ടുകൾ ഇടുക്കി ജില്ലാ ഭാഗ്യക്കുറി<br>ഓഫീസിൽ നിന്നും ലോട്ടറി വിതരണ വാഹന-<br>-ത്തിൽ ചുമന്നിട്ടത്തിന്റെ കൂലിയായ <u>${amount}</u> രൂപ<br>(<u class="amount-words">${words}</u>)<br>ഇടുക്കി ജില്ലാ ഭാഗ്യക്കുറി ഓഫീസിൽ നിന്നും<br>കൈപ്പറ്റിയിരിക്കുന്നു.</p></div><div class="diversion-date">${date}</div><div class="diversion-place"><span>തൊടുപുഴ</span><span>ചുമട്ടുകാരൻ</span></div><p class="advance-note">ഈ തുക എന്റെ കയ്യിൽ നിന്നും മുൻകൂറായി<br>കൊടുത്തിട്ടുള്ളതാണ്.</p><div class="diversion-date">${date} <span class="shift">(Night)</span></div><div class="diversion-place diversion-bottom"><span>തൊടുപുഴ</span><span>മനു വി എം<br>[നൈറ്റ് വാച്ചർ]</span></div></article>`;
+  return `<article class="copy batch-copy"><div class="receipt-title">രസീത്</div><div class="receipt-body"><p>സംസ്ഥാന ഭാഗ്യക്കുറിയുടെ <u>${draw}</u> ലോട്ടറി-<br>-യുടെ <u>${tickets}</u> ടിക്കറ്റുകൾ അടങ്ങിയ <u>${bundles}</u><br>കെട്ടുകൾ ഇടുക്കി ജില്ലാ ഭാഗ്യക്കുറി ഓഫീസിൽ<br>ചുമന്നിട്ടത്തിന്റെ കൂലിയായ <u>${amount}</u> രൂപ<br>(<u class="amount-words">${words}</u>)<br>ഇടുക്കി ജില്ലാ ഭാഗ്യക്കുറി ഓഫീസിൽ നിന്നും<br>കൈപ്പറ്റിയിരിക്കുന്നു.</p></div><div class="place"><span class="date-value">${date}</span><b>തൊടുപുഴ</b><span>ചുമട്ടുകാരൻ</span></div><p class="advance-note">ഈ തുക എന്റെ കയ്യിൽ നിന്നും മുൻകൂറായി<br>കൊടുത്തിട്ടുള്ളതാണ്.</p><div class="place night-place"><span class="date-value">${date}</span><span class="shift">(Night)</span><b>തൊടുപുഴ</b><span>മനു വി എം</span></div><p class="designation">[നൈറ്റ് വാച്ചർ]</p></article>`;
+}
+function printAllCsvRows() {
+  const entries = Object.entries(monthlyArchive)
+    .filter(([key, entry]) => !deletedCsvEntries[key] && entry && entry.date)
+    .map(([key, entry]) => ({ key, entry }))
+    .sort((a, b) => String(a.entry.date).localeCompare(String(b.entry.date)) || Number(a.entry.voucherId) - Number(b.entry.voucherId) || Number(a.entry.recordedAt || 0) - Number(b.entry.recordedAt || 0));
+  if (!entries.length) {
+    document.querySelector('#batchPrintStatus').textContent = 'പ്രിന്റ് ചെയ്യാൻ സേവ് ചെയ്ത CSV വരികളില്ല. ആദ്യം CSV ഇറക്കുമതി ചെയ്യുക.';
+    return;
+  }
+  const container = document.querySelector('#batchPrintContainer');
+  container.replaceChildren(...entries.map(({ entry }) => {
+    const page = document.createElement('section');
+    page.className = `batch-print-page print-paper${Number(entry.voucherId) >= 3 ? ' batch-diversion' : ''}`;
+    page.style.setProperty('--receipt-font-scale', fontScale);
+    page.innerHTML = createBatchPrintCopy(entry) + createBatchPrintCopy(entry);
+    return page;
+  }));
+  document.querySelector('#batchPrintStatus').textContent = `${entries.length} CSV വരികൾ · ഓരോ വരിക്കും രണ്ട് പകർപ്പുകൾ A4 ലാൻഡ്‌സ്‌കേപ്പിൽ പ്രിന്റ് ചെയ്യുന്നു.`;
+  document.body.classList.add('print-batch');
+  window.print();
+}
+document.querySelector('#printAllCsvRowsButton').addEventListener('click', printAllCsvRows);
 document.querySelector('#restoreBackupInput').addEventListener('change', async event => {
   const file = event.target.files[0];
   if (!file) return;
