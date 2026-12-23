@@ -7,6 +7,7 @@ const BACKUP_KEY = 'idukki-receipts-auto-backup-v1';
 const UNDO_KEY = 'idukki-receipts-csv-delete-undo-v1';
 const DELETED_KEY = 'idukki-receipts-csv-deleted-v1';
 const CLOUD_CONFIG_KEY = 'coolie-voucher-cloud-config-v1';
+const CSV_IMPORT_BATCH_KEY = 'coolie-voucher-last-csv-import-v1';
 const LOCAL_DATA_EXISTED = Boolean(localStorage.getItem(STORE_KEY) || localStorage.getItem(ARCHIVE_KEY));
 let cloudClient = null;
 let cloudUser = null;
@@ -15,6 +16,7 @@ let cloudSyncTimer = null;
 let cloudLoadingUserId = '';
 let cloudWriteQueue = Promise.resolve();
 let cloudAuthSubscription = null;
+let lastCsvImportBatch = JSON.parse(localStorage.getItem(CSV_IMPORT_BATCH_KEY) || '{"keys":[],"importedAt":0}');
 const saved = JSON.parse(localStorage.getItem(STORE_KEY) || '{}');
 const monthlyArchive = JSON.parse(localStorage.getItem(ARCHIVE_KEY) || '{}');
 const deletedCsvEntries = JSON.parse(localStorage.getItem(DELETED_KEY) || '{}');
@@ -96,7 +98,8 @@ function renderGroup(group) {
 function saveArchiveAndBackup() {
   localStorage.setItem(ARCHIVE_KEY, JSON.stringify(monthlyArchive));
   localStorage.setItem(DELETED_KEY, JSON.stringify(deletedCsvEntries));
-  localStorage.setItem(BACKUP_KEY, JSON.stringify({ version: 1, savedAt: new Date().toISOString(), saved, monthlyArchive, deletedCsvEntries }));
+  localStorage.setItem(CSV_IMPORT_BATCH_KEY, JSON.stringify(lastCsvImportBatch));
+  localStorage.setItem(BACKUP_KEY, JSON.stringify({ version: 1, savedAt: new Date().toISOString(), saved, monthlyArchive, deletedCsvEntries, lastCsvImportBatch }));
   queueCloudSync();
   const backupStatus = document.querySelector('#backupStatus');
   if (backupStatus) backupStatus.textContent = `ഓട്ടോമാറ്റിക് ബാക്കപ്പ് സജ്ജമാണ് · ${new Date().toLocaleString()}`;
@@ -235,7 +238,7 @@ deleteCsvRowButton.disabled = Boolean(pendingUndo);
 if (pendingUndo) document.querySelector('#exportStatus').textContent = `${pendingUndo.entries.length} CSV വരികൾ മായ്ച്ചു · Undo ഉപയോഗിച്ച് തിരിച്ചെടുക്കാം.`;
 refreshCsvRows();
 document.querySelector('#downloadBackupButton').addEventListener('click', () => {
-  const backup = { version: 1, savedAt: new Date().toISOString(), saved, monthlyArchive, deletedCsvEntries };
+  const backup = { version: 1, savedAt: new Date().toISOString(), saved, monthlyArchive, deletedCsvEntries, lastCsvImportBatch };
   downloadFile(`idukki-voucher-backup-${monthNow()}.json`, JSON.stringify(backup, null, 2), 'application/json');
 });
 const importCsvInput = document.querySelector('#importCsvInput');
@@ -284,6 +287,7 @@ importCsvInput.addEventListener('change', async event => {
     const importedAt = Date.now();
     let imported = 0;
     let lastMonth = '';
+    const importedKeys = [];
     rows.forEach((values, index) => {
       const date = csvDate(values[dateIndex] || '');
       if (!date) return;
@@ -298,11 +302,14 @@ importCsvInput.addEventListener('change', async event => {
         recordedAt: importedAt + index
       };
       const uniqueId = `${(importedAt + index).toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-      monthlyArchive[`${month}|${voucherId}|${uniqueId}`] = entry;
+      const key = `${month}|${voucherId}|${uniqueId}`;
+      monthlyArchive[key] = entry;
+      importedKeys.push(key);
       lastMonth = month;
       imported++;
     });
     if (!imported) throw new Error('No valid rows found');
+    lastCsvImportBatch = { keys: importedKeys, importedAt };
     saveArchiveAndBackup();
     if (lastMonth) exportMonth.value = lastMonth;
     refreshCsvRows();
@@ -329,12 +336,12 @@ function createBatchPrintCopy(entry) {
   return `<article class="copy batch-copy"><div class="receipt-title">രസീത്</div><div class="receipt-body"><p>സംസ്ഥാന ഭാഗ്യക്കുറിയുടെ <u>${draw}</u> ലോട്ടറി-<br>-യുടെ <u>${tickets}</u> ടിക്കറ്റുകൾ അടങ്ങിയ <u>${bundles}</u><br>കെട്ടുകൾ ഇടുക്കി ജില്ലാ ഭാഗ്യക്കുറി ഓഫീസിൽ<br>ചുമന്നിട്ടത്തിന്റെ കൂലിയായ <u>${amount}</u> രൂപ<br>(<u class="amount-words">${words}</u>)<br>ഇടുക്കി ജില്ലാ ഭാഗ്യക്കുറി ഓഫീസിൽ നിന്നും<br>കൈപ്പറ്റിയിരിക്കുന്നു.</p></div><div class="place"><span class="date-value">${date}</span><b>തൊടുപുഴ</b><span>ചുമട്ടുകാരൻ</span></div><p class="advance-note">ഈ തുക എന്റെ കയ്യിൽ നിന്നും മുൻകൂറായി<br>കൊടുത്തിട്ടുള്ളതാണ്.</p><div class="place night-place"><span class="date-value">${date}</span><span class="shift">(Night)</span><b>തൊടുപുഴ</b><span>മനു വി എം</span></div><p class="designation">[നൈറ്റ് വാച്ചർ]</p></article>`;
 }
 function printAllCsvRows() {
-  const entries = Object.entries(monthlyArchive)
-    .filter(([key, entry]) => !deletedCsvEntries[key] && entry && entry.date)
-    .map(([key, entry]) => ({ key, entry }))
+  const entries = (Array.isArray(lastCsvImportBatch.keys) ? lastCsvImportBatch.keys : [])
+    .map(key => ({ key, entry: monthlyArchive[key] }))
+    .filter(({ key, entry }) => !deletedCsvEntries[key] && entry && entry.date)
     .sort((a, b) => String(a.entry.date).localeCompare(String(b.entry.date)) || Number(a.entry.voucherId) - Number(b.entry.voucherId) || Number(a.entry.recordedAt || 0) - Number(b.entry.recordedAt || 0));
   if (!entries.length) {
-    document.querySelector('#batchPrintStatus').textContent = 'പ്രിന്റ് ചെയ്യാൻ സേവ് ചെയ്ത CSV വരികളില്ല. ആദ്യം CSV ഇറക്കുമതി ചെയ്യുക.';
+    document.querySelector('#batchPrintStatus').textContent = 'പ്രിന്റ് ചെയ്യാൻ CSV വരികളില്ല. ആദ്യം CSV ഇറക്കുമതി ചെയ്യുക.';
     return;
   }
   const container = document.querySelector('#batchPrintContainer');
@@ -362,6 +369,7 @@ document.querySelector('#restoreBackupInput').addEventListener('change', async e
     Object.assign(monthlyArchive, backup.monthlyArchive);
     Object.keys(deletedCsvEntries).forEach(key => delete deletedCsvEntries[key]);
     Object.assign(deletedCsvEntries, backup.deletedCsvEntries || {});
+    lastCsvImportBatch = backup.lastCsvImportBatch && Array.isArray(backup.lastCsvImportBatch.keys) ? backup.lastCsvImportBatch : { keys: [], importedAt: 0 };
     pendingUndo = null;
     localStorage.removeItem(UNDO_KEY);
     for (const group of document.querySelectorAll('[data-voucher]')) {
@@ -519,7 +527,7 @@ function queueCloudSync(delay = 900) {
 function syncCloudNow() {
   if (!cloudClient || !cloudUser || !cloudReady) return Promise.resolve();
   const userId = cloudUser.id;
-  const payload = JSON.parse(JSON.stringify({ version: 1, saved, monthlyArchive, deletedCsvEntries }));
+  const payload = JSON.parse(JSON.stringify({ version: 1, saved, monthlyArchive, deletedCsvEntries, lastCsvImportBatch }));
   cloudWriteQueue = cloudWriteQueue.catch(() => {}).then(async () => {
     if (!cloudClient || !cloudUser || cloudUser.id !== userId) return;
     const result = await cloudClient.from('voucher_sync').upsert({
@@ -535,11 +543,13 @@ function applyCloudPayload(payload) {
   const remoteSaved = payload && payload.saved && typeof payload.saved === 'object' ? payload.saved : {};
   const remoteArchive = payload && payload.monthlyArchive && typeof payload.monthlyArchive === 'object' ? payload.monthlyArchive : {};
   const remoteDeleted = payload && payload.deletedCsvEntries && typeof payload.deletedCsvEntries === 'object' ? payload.deletedCsvEntries : {};
+  const remoteBatch = payload && payload.lastCsvImportBatch && Array.isArray(payload.lastCsvImportBatch.keys) ? payload.lastCsvImportBatch : { keys: [], importedAt: 0 };
   const localSaved = LOCAL_DATA_EXISTED ? { ...saved } : {};
   Object.keys(saved).forEach(key => delete saved[key]);
   Object.assign(saved, remoteSaved, localSaved);
   Object.assign(monthlyArchive, remoteArchive);
   Object.assign(deletedCsvEntries, remoteDeleted);
+  if (Number(remoteBatch.importedAt) > Number(lastCsvImportBatch.importedAt)) lastCsvImportBatch = remoteBatch;
   Object.keys(deletedCsvEntries).forEach(key => {
     if (deletedCsvEntries[key]) delete monthlyArchive[key];
   });
