@@ -134,6 +134,7 @@
   body.print-batch .batch-copy.copy .receipt-body{margin-bottom:6mm}
   body.print-batch .batch-copy.copy .advance-note{margin:6mm 0}
   body.print-batch .batch-copy.copy .amount-words{padding-bottom:1.5mm!important}
+  body.print-batch .batch-copy.justified .receipt-body p,body.print-batch .batch-copy.justified .diversion-body p{text-align:justify;text-align-last:justify}
   body.print-batch .batch-copy.diversion-copy{font-size:calc(11pt * var(--receipt-font-scale,1));line-height:1.65}
   body.print-batch .batch-copy.diversion-copy .receipt-title{font-size:calc(21pt * var(--receipt-font-scale,1));margin-bottom:4mm}
   body.print-batch .batch-copy.diversion-copy .diversion-body{margin-bottom:8mm}
