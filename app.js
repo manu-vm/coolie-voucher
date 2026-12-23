@@ -622,10 +622,14 @@ function connectCloud(url, key) {
     else handleCloudSession(data.session);
   });
 }
-const cloudSettings = JSON.parse(localStorage.getItem(CLOUD_CONFIG_KEY) || 'null');
+const cloudSettings = JSON.parse(localStorage.getItem(CLOUD_CONFIG_KEY) || 'null') || {
+  url: 'https://wzdbwnpexqocypqkvrcm.supabase.co',
+  key: 'sb_publishable_tHzXpSkHN8Llke_SuM27_w_fG7Wqvsn'
+};
 if (cloudSettings && cloudSettings.url && cloudSettings.key) {
   cloudProjectUrl.value = cloudSettings.url;
   cloudPublishableKey.value = cloudSettings.key;
+  localStorage.setItem(CLOUD_CONFIG_KEY, JSON.stringify(cloudSettings));
   connectCloud(cloudSettings.url, cloudSettings.key);
 }
 document.querySelector('#saveCloudConfigButton').addEventListener('click', () => {
