@@ -323,6 +323,13 @@ importCsvInput.addEventListener('change', async event => {
 function escapePrintText(value) {
   return String(value ?? '').replace(/[&<>"']/g, character => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[character]));
 }
+let batchJustified = false;
+const batchJustifyButton = document.querySelector('#batchJustifyButton');
+batchJustifyButton.addEventListener('click', () => {
+  batchJustified = !batchJustified;
+  batchJustifyButton.setAttribute('aria-pressed', String(batchJustified));
+  document.querySelectorAll('#batchPrintContainer .batch-copy').forEach(copy => copy.classList.toggle('justified', batchJustified));
+});
 function createBatchPrintCopy(entry) {
   const isDiversion = Number(entry.voucherId) >= 3;
   const date = escapePrintText(dateLabel(entry.date));
@@ -332,8 +339,8 @@ function createBatchPrintCopy(entry) {
   const total = (Number(entry.bundles) || 0) * (Number(entry.bundleCharge) || 0);
   const amount = escapePrintText(total ? total.toLocaleString('en-IN') : '________');
   const words = escapePrintText(total ? numberWords(total) : '____________________________________');
-  if (isDiversion) return `<article class="diversion-copy batch-copy"><div class="receipt-title">രസീത്</div><div class="diversion-body"><p>സംസ്ഥാന ഭാഗ്യക്കുറിയുടെ <u>${draw}</u> ലോട്ടറി-<br>-യുടെ <u>${tickets}</u> ടിക്കറ്റുകൾ അടങ്ങിയ<br><u>${bundles}</u> കെട്ടുകൾ ഇടുക്കി ജില്ലാ ഭാഗ്യക്കുറി<br>ഓഫീസിൽ നിന്നും ലോട്ടറി വിതരണ വാഹന-<br>-ത്തിൽ ചുമന്നിട്ടത്തിന്റെ കൂലിയായ <u>${amount}</u> രൂപ<br>(<u class="amount-words">${words}</u>)<br>ഇടുക്കി ജില്ലാ ഭാഗ്യക്കുറി ഓഫീസിൽ നിന്നും<br>കൈപ്പറ്റിയിരിക്കുന്നു.</p></div><div class="diversion-date">${date}</div><div class="diversion-place"><span>തൊടുപുഴ</span><span>ചുമട്ടുകാരൻ</span></div><p class="advance-note">ഈ തുക എന്റെ കയ്യിൽ നിന്നും മുൻകൂറായി<br>കൊടുത്തിട്ടുള്ളതാണ്.</p><div class="diversion-date">${date} <span class="shift">(Night)</span></div><div class="diversion-place diversion-bottom"><span>തൊടുപുഴ</span><span>മനു വി എം<br>[നൈറ്റ് വാച്ചർ]</span></div></article>`;
-  return `<article class="copy batch-copy"><div class="receipt-title">രസീത്</div><div class="receipt-body"><p>സംസ്ഥാന ഭാഗ്യക്കുറിയുടെ <u>${draw}</u> ലോട്ടറി-<br>-യുടെ <u>${tickets}</u> ടിക്കറ്റുകൾ അടങ്ങിയ <u>${bundles}</u><br>കെട്ടുകൾ ഇടുക്കി ജില്ലാ ഭാഗ്യക്കുറി ഓഫീസിൽ<br>ചുമന്നിട്ടത്തിന്റെ കൂലിയായ <u>${amount}</u> രൂപ<br>(<u class="amount-words">${words}</u>)<br>ഇടുക്കി ജില്ലാ ഭാഗ്യക്കുറി ഓഫീസിൽ നിന്നും<br>കൈപ്പറ്റിയിരിക്കുന്നു.</p></div><div class="place"><span class="date-value">${date}</span><b>തൊടുപുഴ</b><span>ചുമട്ടുകാരൻ</span></div><p class="advance-note">ഈ തുക എന്റെ കയ്യിൽ നിന്നും മുൻകൂറായി<br>കൊടുത്തിട്ടുള്ളതാണ്.</p><div class="place night-place"><span class="date-value">${date}</span><span class="shift">(Night)</span><b>തൊടുപുഴ</b><span>മനു വി എം</span></div><p class="designation">[നൈറ്റ് വാച്ചർ]</p></article>`;
+  if (isDiversion) return `<article class="diversion-copy batch-copy${batchJustified ? ' justified' : ''}"><div class="receipt-title">രസീത്</div><div class="diversion-body"><p>സംസ്ഥാന ഭാഗ്യക്കുറിയുടെ <u>${draw}</u> ലോട്ടറി-<br>-യുടെ <u>${tickets}</u> ടിക്കറ്റുകൾ അടങ്ങിയ<br><u>${bundles}</u> കെട്ടുകൾ ഇടുക്കി ജില്ലാ ഭാഗ്യക്കുറി<br>ഓഫീസിൽ നിന്നും ലോട്ടറി വിതരണ വാഹന-<br>-ത്തിൽ ചുമന്നിട്ടത്തിന്റെ കൂലിയായ <u>${amount}</u> രൂപ<br>(<u class="amount-words">${words}</u>)<br>ഇടുക്കി ജില്ലാ ഭാഗ്യക്കുറി ഓഫീസിൽ നിന്നും<br>കൈപ്പറ്റിയിരിക്കുന്നു.</p></div><div class="diversion-date">${date}</div><div class="diversion-place"><span>തൊടുപുഴ</span><span>ചുമട്ടുകാരൻ</span></div><p class="advance-note">ഈ തുക എന്റെ കയ്യിൽ നിന്നും മുൻകൂറായി<br>കൊടുത്തിട്ടുള്ളതാണ്.</p><div class="diversion-date">${date} <span class="shift">(Night)</span></div><div class="diversion-place diversion-bottom"><span>തൊടുപുഴ</span><span>മനു വി എം<br>[നൈറ്റ് വാച്ചർ]</span></div></article>`;
+  return `<article class="copy batch-copy${batchJustified ? ' justified' : ''}"><div class="receipt-title">രസീത്</div><div class="receipt-body"><p>സംസ്ഥാന ഭാഗ്യക്കുറിയുടെ <u>${draw}</u> ലോട്ടറി-<br>-യുടെ <u>${tickets}</u> ടിക്കറ്റുകൾ അടങ്ങിയ <u>${bundles}</u><br>കെട്ടുകൾ ഇടുക്കി ജില്ലാ ഭാഗ്യക്കുറി ഓഫീസിൽ<br>ചുമന്നിട്ടത്തിന്റെ കൂലിയായ <u>${amount}</u> രൂപ<br>(<u class="amount-words">${words}</u>)<br>ഇടുക്കി ജില്ലാ ഭാഗ്യക്കുറി ഓഫീസിൽ നിന്നും<br>കൈപ്പറ്റിയിരിക്കുന്നു.</p></div><div class="place"><span class="date-value">${date}</span><b>തൊടുപുഴ</b><span>ചുമട്ടുകാരൻ</span></div><p class="advance-note">ഈ തുക എന്റെ കയ്യിൽ നിന്നും മുൻകൂറായി<br>കൊടുത്തിട്ടുള്ളതാണ്.</p><div class="place night-place"><span class="date-value">${date}</span><span class="shift">(Night)</span><b>തൊടുപുഴ</b><span>മനു വി എം</span></div><p class="designation">[നൈറ്റ് വാച്ചർ]</p></article>`;
 }
 function printAllCsvRows() {
   const entries = (Array.isArray(lastCsvImportBatch.keys) ? lastCsvImportBatch.keys : [])
