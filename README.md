@@ -14,6 +14,10 @@ The app can sync voucher data between devices for the same email account using S
 
 The Publishable key is intended for browser use. Never paste a secret or service-role key into the app. Supabase's default email sender sends only to addresses on the project's organization and is limited to two messages per hour; use a custom SMTP provider if needed. Keep the local backup or export CSV as an additional copy.
 
+## Import and batch print CSV
+
+Use **CSV ഇറക്കുമതി** to add rows from an app-exported CSV to the saved archive. The batch print button prints the most recently imported file, with one A4 landscape sheet and two voucher copies per row. Imported rows remain in the archive and sync online when signed in.
+
 ## Run locally
 
 Open `index.html` in a browser. No build step or dependencies are required.
