@@ -56,7 +56,7 @@
 .diversion-copy{padding:0 6%}
 .diversion-copy+.diversion-copy{border-left:1px dashed #b9b9b1}
 .diversion-copy .receipt-title{text-align:center;font:700 calc(27px * var(--receipt-font-scale,1))/1.5 'Noto Sans Malayalam',sans-serif;margin:0 0 10px}
-.payment-stamp{display:block;width:55mm;max-width:100%;height:auto;object-fit:contain;margin:-2mm 0 4mm}
+.payment-stamp{display:block;width:55mm;max-width:100%;height:auto;object-fit:contain;margin:10.7mm 0 4mm}
 .diversion-body{margin:0 0 30px}
 .diversion-body p{margin:0;line-height:1.65}
 .diversion-date{margin:0 3px 1mm;font-size:.9em;min-height:1em}
