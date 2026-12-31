@@ -352,14 +352,18 @@ function printAllCsvRows() {
     return;
   }
   const container = document.querySelector('#batchPrintContainer');
-  container.replaceChildren(...entries.map(({ entry }) => {
+  const pages = [];
+  for (let index = 0; index < entries.length; index += 2) {
     const page = document.createElement('section');
-    page.className = `batch-print-page print-paper${Number(entry.voucherId) >= 3 ? ' batch-diversion' : ''}`;
+    page.className = 'batch-print-page print-paper';
     page.style.setProperty('--receipt-font-scale', fontScale);
-    page.innerHTML = createBatchPrintCopy(entry) + createBatchPrintCopy(entry);
-    return page;
-  }));
-  document.querySelector('#batchPrintStatus').textContent = `${entries.length} CSV വരികൾ · ഓരോ വരിക്കും രണ്ട് പകർപ്പുകൾ A4 ലാൻഡ്‌സ്‌കേപ്പിൽ പ്രിന്റ് ചെയ്യുന്നു.`;
+    const firstEntry = entries[index].entry;
+    const secondEntry = entries[index + 1]?.entry;
+    page.innerHTML = createBatchPrintCopy(firstEntry) + (secondEntry ? createBatchPrintCopy(secondEntry) : '');
+    pages.push(page);
+  }
+  container.replaceChildren(...pages);
+  document.querySelector('#batchPrintStatus').textContent = `${entries.length} CSV വരികൾ · ഓരോ A4 ലാൻഡ്‌സ്‌കേപ്പ് പേജിലും രണ്ട് വ്യത്യസ്ത വരികൾ വീതം · ${pages.length} പേജുകൾ.`;
   document.body.classList.add('print-batch');
   window.print();
 }
