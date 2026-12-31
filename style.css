@@ -147,5 +147,5 @@
   body.print-batch .batch-copy.diversion-copy .receipt-title{font-size:calc(21pt * var(--receipt-font-scale,1));margin-bottom:4mm}
   body.print-batch .batch-copy.diversion-copy .diversion-body{margin-bottom:8mm}
   body.print-batch .batch-copy.diversion-copy .advance-note{margin:5mm 0 10mm}
-  body.print-batch .batch-copy.diversion-copy+.batch-copy.diversion-copy,body.print-batch .batch-copy.copy+.batch-copy.copy{border-left:1px dashed #b9b9b1}
+  body.print-batch .batch-copy+.batch-copy{border-left:1px dashed #b9b9b1}
 }
